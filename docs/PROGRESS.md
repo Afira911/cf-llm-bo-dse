@@ -47,3 +47,10 @@ Langkah berikutnya: jalankan `docs/timeloop_mapping.md` di mesin dengan Docker.
 Perlu keputusan bersama:
 - Persetujuan Orang 2 untuk (a)–(c) belum tercatat.
 - §13 "tidak ada kendala yang mustahil terpicu": sepakati artinya (kalimatnya bisa dibaca dua arah).
+
+## 2026-12-13 (22.39) — Orang 1 — PRD v2.0
+Selesai: keputusan (a)–(c) di entri sebelumnya disetujui DUA orang (Orang 1 dan Orang 2), disampaikan oleh Orang 1.
+Bukti (perintah + ringkasan output): pernyataan Orang 1 di sesi ini.
+Belum selesai / masalah: gerbang Timeloop belum diuji; arti kalimat gerbang pilot §13 belum disepakati.
+Langkah berikutnya: tidak berubah.
+Perlu keputusan bersama: arti §13.
