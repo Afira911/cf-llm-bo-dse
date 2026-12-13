@@ -1,93 +1,157 @@
-﻿# PRD.md
-# Product Requirements Document: CF-LLM-BO DSE Framework
+# PRD v2.0 — CF-LLM-BO
 
-> **Status:** Terkunci (Fase 2 Selesai — Siap Eksekusi Tahap 2–5 Fast-Track Workflow)  
-> **Judul Riset:** *Constraint-Feedback LLM-Assisted Bayesian Optimization (CF-LLM-BO) for Multi-Objective Data Tiling and Memory Hierarchy Design Space Exploration in Systolic-Array AI Accelerators*  
-> **Basis Literatur:** 20 Jurnal Terbedah (`P01–P20` pada `ORSIKOM Literature Matrix`)
+Status: **berlaku** sejak 13 Desember 2026. Menggantikan PRD lama.
+Jika dokumen, kode, atau chat AI bertentangan, **PRD ini yang menang**.
+Perubahan hanya boleh dengan persetujuan Orang 1 dan Orang 2, naikkan versi, dan catat di §14.
 
----
+Judul: *Constraint-Feedback LLM-Assisted Bayesian Optimization for EDP-Oriented Data Tiling and Memory Hierarchy Design Space Exploration in Systolic-Array AI Accelerators*
 
-## 1. Ringkasan Eksekutif & Tujuan Produk
+## 1. Tujuan dan pertanyaan riset
+- RQ1: Apakah diagnosis pelanggaran terstruktur menaikkan *repair rate* dan *valid mapping ratio* dibanding LLM tanpa diagnosis?
+- RQ2: Apakah CF-LLM-BO menemukan EDP valid yang lebih rendah daripada pembanding pada anggaran 60 evaluasi?
 
-**CF-LLM-BO** adalah kerangka kerja eksperimen berbasis Python CLI untuk melakukan *Automated Design Space Exploration* (DSE) pada konfigurasi *data tiling* dan hierarki memori akselerator AI berbasis *Systolic Array* menggunakan simulator **Timeloop + Accelergy** (dilengkapi model analitik 3-level deterministik sebagai *fallback* lokal).
+Hipotesis **boleh gagal**. Hasil dilaporkan apa adanya. Dilarang menyetel metode setelah melihat hasil full benchmark.
 
-### Masalah yang Diselesaikan
-1. **Cold-Start & Infeasible Mapping pada Bayesian Optimization (BO):** Ruang kombinasi *tiling* dan ukuran *buffer* bersifat diskrit dan dipenuhi batasan keras perangkat keras (*hardware mapping constraints*). Vanilla GP-BO membuang banyak anggaran evaluasi pada titik tidak valid atau memperlakukannya sekadar sebagai penalti numerik tanpa memahami akar penyebab kegagalan perangkat keras (`P02` MCT-Explorer, `P13` SENNA, `P18` MEDEA).
-2. **Biaya Pra-Pelatihan Masif pada Model Generatif 2026:** Pendekatan generatif terbaru seperti `DiffAxE` (`P05`, 2026) membutuhkan ~46,7 juta sampel latih sehingga tidak praktis untuk skenario anggaran simulasi terbatas ($N_{\text{sim}}$ kecil).
-3. **Kontribusi Utama (Novelty):** Mengusulkan **Constraint-Violation Feedback Loop** dua tahap (`CF-LLM-BO`):
-   - **Tahap 1 ($t = 1 \dots N_{\text{LLM}}$):** Agen LLM menerima log pelanggaran spesifik dari evaluator (`L1_RF_OVERFLOW`, `L2_SRAM_OVERFLOW`, `PE_ARRAY_EXCEEDED`, `AREA_BUDGET_EXCEEDED`) untuk melakukan *warm-start* dan perbaikan iteratif (*constraint-aware repair*).
-   - **Tahap 2 ($t = N_{\text{LLM}}+1 \dots N_{\text{sim}}$):** *Constrained Gaussian Process BO* (`GP-BO`) mengeksploitasi ruang desain dengan memaksimalkan *Constrained Expected Improvement* ($\text{CEI}(x) = \text{EI}(x) \times P(v(x)=1 \mid x)$) pada objektif terkendala $\log_{10}(\text{EDP}(x))$.
+## 2. Lingkup
+Masuk: satu GEMM per workload, hierarki RF (L1) → SRAM (L2) → DRAM, tiling dua level, urutan loop, ukuran PE mesh, kapasitas buffer.
+Keluar: RTL, gem5, multi-objektif/hypervolume, handoff adaptif, transferabilitas, multi-layer.
 
----
+## 3. Workload
+| id | M | N | K | Keterangan |
+|---|---|---|---|---|
+| resnet50_conv2d | 784 | 128 | 1152 | conv3_x, output 28×28, 3×3×128 → 128, sebagai GEMM (im2col) |
+| bert_matmul | 512 | 3072 | 768 | FFN BERT-Base, sequence 512 |
 
-## 2. Target Pengguna & Lingkup Sistem
+Keterbatasan wajib ditulis di paper: representasi im2col tidak memodelkan reuse sliding window.
 
-- **Pengguna Utama:** Tim peneliti riset arsitektur komputer (ORSIKOM) untuk eksperimen kuantitatif, studi ablasi, dan penyusunan artikel ilmiah IMRAD.
-- **In-Scope (Diteliti):**
-  - Arsitektur *Systolic Array* 3-level hierarki memori: `L1_RF` (*Register File* per PE), `L2_SRAM` (*Global Buffer*), dan `L3_DRAM` (LPDDR4) pada teknologi 32nm dengan batas luas area $A_{\max} = 5.0\text{ mm}^2$ dan batas PE $N_{\text{PE}} = 1024$.
-  - Dua *workload* GEMM representatif: **ResNet-50 Conv2D** (`conv3_x`) dan **BERT-Base MatMul** (FFN).
-  - Komparasi terkontrol 4 metode pada anggaran evaluasi seragam $N_{\text{sim}} = 60$ lintas 3 *random seed* (`42, 123, 2026`).
-- **Out-of-Scope (Tidak Diteliti / Future Work):**
-  - Sintesis RTL Verilog / gate-level, fabrikasi silikon, dan simulasi *full-system* `gem5`.
-  - *Adaptive Handoff Scheduling* dinamis ($\Delta \text{HV}$) dan *Cross-Workload Transferability* (ditangguhkan ke *Future Work* demi ketajaman kausalitas eksperimen).
+## 4. Ruang desain
+x = (TM1,TN1,TK1, TM2,TN2,TK2, loop_order, PX,PY, B_L1_bytes, B_L2_kb) → **11 parameter**
+- T*1: ukuran tile L1. T*2: **jumlah** tile L1 per tile L2. Ukuran tile L2 = T*1 × T*2.
+- TM1·TM2 membagi M; TN1·TN2 membagi N; TK1·TK2 membagi K.
+- loop_order: MNK, MKN, NMK, NKM, KMN, KNM (luar → dalam), dipakai di level L2 dan DRAM.
+- (PX,PY): (8,8), (16,8), (16,16), (32,16), (32,32), (64,32)
+- B_L1_bytes (per PE): 64, 128, 256, 512, 1024, 2048
+- B_L2_kb: 32, 64, 128, 256, 512, 1024
 
----
+## 5. Kendala (presisi: input 1 B, weight 1 B, output 4 B)
+| Kode | Valid jika |
+|---|---|
+| L1_RF_OVERFLOW | TM1·TK1 + TK1·TN1 + 4·TM1·TN1 ≤ B_L1 |
+| L2_SRAM_OVERFLOW | (TM·TK + TK·TN + 4·TM·TN)/1024 ≤ B_L2, dengan TM=TM1·TM2 dst. |
+| PE_ARRAY_EXCEEDED | PX·PY ≤ 1024 |
+| AREA_BUDGET_EXCEEDED | A(x) ≤ 5,0 mm² |
+| FACTOR_DIVISIBILITY_ERROR | aturan pembagi di §4 |
 
-## 3. Spesifikasi Matematis & Formulasi DSE
+A(x) = 1,15 × [P·0,0008 + P·(B_L1/1024)·0,004 + B_L2·0,002], P = PX·PY.
 
-### 3.1 Ruang Parameter Desain Diskrit ($\mathcal{X}$)
-Setiap kandidat konfigurasi $x \in \mathcal{X}$ adalah vektor 11 dimensi:
-$$x = (T_M^{(1)}, T_N^{(1)}, T_K^{(1)}, T_M^{(2)}, T_N^{(2)}, T_K^{(2)}, \pi_{\text{loop}}, P_X, P_Y, B_{\text{L1}}, B_{\text{L2}})$$
+**Pemeriksa kendala Python adalah satu-satunya penentu validitas**, sama untuk semua backend. Timeloop hanya menghitung PPA untuk kandidat valid. Jika Timeloop menolak kandidat yang lolos, catat TIMELOOP_MAPPING_REJECTED; bila > 1% evaluasi, model kendala wajib diperbaiki.
 
-| Simbol | Field Python | Domain Nilai Valid | Keterangan |
-| :--- | :--- | :--- | :--- |
-| $T_M^{(1)}, T_N^{(1)}, T_K^{(1)}$ | `TM1, TN1, TK1` | Pembagi bilangan bulat dari $M, N, K$ | Faktor *tiling* temporal level `L1_RF` |
-| $T_M^{(2)}, T_N^{(2)}, T_K^{(2)}$ | `TM2, TN2, TK2` | Pembagi sisa $M/T_M^{(1)}, N/T_N^{(1)}, K/T_K^{(1)}$ | Faktor *tiling* temporal level `L2_SRAM` |
-| $\pi_{\text{loop}}$ | `loop_order` | `{"MNK","MKN","NMK","NKM","KMN","KNM"}` | Permutasi urutan *loop* (*dataflow stationarity*) |
-| $(P_X, P_Y)$ | `PX, PY` | `{(8,8),(16,8),(16,16),(32,16),(32,32),(64,32)}` | Dimensi spasial *PE Array* |
-| $B_{\text{L1}}$ | `B_L1_bytes` | `{64, 128, 256, 512, 1024, 2048}` (Byte) | Kapasitas *Register File* lokal per PE |
-| $B_{\text{L2}}$ | `B_L2_kb` | `{32, 64, 128, 256, 512, 1024}` (KB) | Kapasitas *Global SRAM Buffer* on-chip |
+## 6. Backend
+Satu benchmark = satu backend. Dilarang mencampur.
 
-### 3.2 Himpunan Konfigurasi Valid ($\Omega$) & Kode Pelanggaran ($\mathcal{E}$)
-Konfigurasi $x$ dinyatakan valid ($v(x) = 1$) jika dan hanya jika memenuhi seluruh pertidaksamaan perangkat keras berikut (presisi: `Inputs=1B`, `Weights=1B`, `Outputs=4B`):
-1. **Divisibility Constraint:** $M \bmod (T_M^{(1)} T_M^{(2)}) = 0$, $N \bmod (T_N^{(1)} T_N^{(2)}) = 0$, $K \bmod (T_K^{(1)} T_K^{(2)}) = 0$ $\rightarrow$ pelanggaran: `FACTOR_DIVISIBILITY_ERROR`.
-2. **PE Array Constraint ($g_{\text{PE}}$):** $P_X \times P_Y \le 1024$ $\rightarrow$ pelanggaran: `PE_ARRAY_EXCEEDED`.
-3. **L1 Register File Constraint ($g_{\text{L1}}$):** $(T_M^{(1)} T_K^{(1)} \cdot 1) + (T_K^{(1)} T_N^{(1)} \cdot 1) + (T_M^{(1)} T_N^{(1)} \cdot 4) \le B_{\text{L1}}$ $\rightarrow$ pelanggaran: `L1_RF_OVERFLOW`.
-4. **L2 SRAM Buffer Constraint ($g_{\text{L2}}$):** $\frac{1}{1024}\left[(T_M^{(1)}T_M^{(2)}T_K^{(1)}T_K^{(2)} \cdot 1) + (T_K^{(1)}T_K^{(2)}T_N^{(1)}T_N^{(2)} \cdot 1) + (T_M^{(1)}T_M^{(2)}T_N^{(1)}T_N^{(2)} \cdot 4)\right] \le B_{\text{L2}}$ $\rightarrow$ pelanggaran: `L2_SRAM_OVERFLOW`.
-5. **Chip Area Budget Constraint ($g_{\text{Area}}$):** $A(x) \le A_{\max} = 5.0\text{ mm}^2$ $\rightarrow$ pelanggaran: `AREA_BUDGET_EXCEEDED`.
+### 6.1 Gerbang Timeloop (batas: akhir Hari 3)
+Pakai Timeloop bila SEMUA terpenuhi:
+1. Docker image resmi menjalankan contoh bawaan.
+2. Adapter mengevaluasi 20 kandidat valid per workload tanpa error.
+3. Energi, cycle, dan area terbaca dari output.
+4. Input sama → output sama.
+5. Mengubah loop_order mengubah jumlah akses pada minimal satu kasus.
+Jika gagal: pakai `analytical_v2`, dan naskah **wajib** menyebutnya model analitik, bukan Timeloop.
 
-### 3.3 Fungsi Objektif Terkendala & Surrogate Target
-$$\min_{x \in \Omega} f(x) = \text{EDP}(x) = E(x) \times L(x)$$
-Untuk melatih model *surrogate* Gaussian Process (GP), nilai target dinormalisasi dan diberi penalti terukur ($\lambda_{\text{pen}} = 1.5$):
-$$\tilde{y}(x) = \begin{cases} \log_{10}(\text{EDP}(x)), & \text{jika } x \in \Omega \\ \max_{x' \in \mathcal{D}_{\text{valid}}} \log_{10}(\text{EDP}(x')) + \lambda_{\text{pen}} \cdot \sum_{k} \max(0, g_k(x)), & \text{jika } x \notin \Omega \end{cases}$$
+### 6.2 analytical_v2
+Jumlah tile: DRAM n_d = D/(T_d1·T_d2). Spasial: ux = min(PX,TM2), uy = min(PY,TN2). SRAM: c_M = ceil(TM2/ux), c_N = ceil(TN2/uy), c_K = TK2.
 
----
+Faktor muat ulang tensor X dengan dimensi tak relevan r: f_X = count_r bila ada loop di dalam r (menurut loop_order) dengan count > 1; selain itu 1. A=(M,K), B=(K,N), C=(M,N).
 
-## 4. Spesifikasi Workload & Protokol Eksperimen
+- DRAM_bytes = M·K·f_A(n) + K·N·f_B(n) + 4·M·N·(2·f_C(n) − 1)
+- SRAM_bytes = n_M·n_N·n_K × [TM·TK·f_A(c) + TK·TN·f_B(c) + 4·TM·TN·(2·f_C(c) − 1)]
+- MACs = M·N·K (bukan 2MNK)
+- E_pJ = 80·DRAM_bytes + 8·sqrt(B_L2/256)·SRAM_bytes + 0,15·sqrt(B_L1/512)·10·MACs + 0,8·MACs
+- compute = n_M·n_N·n_K · c_M·c_N·c_K · TM1·TN1·TK1
+- latency = max(compute, SRAM_bytes/128, DRAM_bytes/16)
+- E_uJ = E_pJ/1e6; EDP = E_uJ × latency (µJ·cycles)
 
-### 4.1 Beban Kerja Uji (2 Workloads)
-| ID Workload | File Konfigurasi | Dimensi GEMM $(M, N, K)$ | Representasi Layer |
-| :--- | :--- | :--- | :--- |
-| `resnet50_conv2d` | `configs/workload_resnet50_conv2d.yaml` | $M=3136, N=128, K=1152$ | ResNet-50 `conv3_x` ($56\times56$, $C_{\text{in}}=128$, $C_{\text{out}}=128$, $3\times3$) |
-| `bert_matmul` | `configs/workload_bert_matmul.yaml` | $M=512, N=3072, K=768$ | BERT-Base Transformer FFN Linear Projection |
+Semua koefisien ada di YAML. Ini **asumsi model**, bukan data silikon. Sebelum submit, cari sumbernya (mis. tabel Accelergy/CACTI) atau nyatakan sebagai asumsi.
 
-### 4.2 Empat Metode Pembanding Terkontrol
-1. **`random`:** Pengambilan sampel acak konsisten-faktor sebanyak $N_{\text{sim}}$ iterasi.
-2. **`vanilla_gp_bo`:** Inisialisasi acak ($n_{\text{init}}=10$) diikuti GP-BO (kernel Matern $\nu=2.5$ + WhiteKernel, akuisisi Expected Improvement standar) tanpa LLM dan tanpa *feasibility classifier*.
-3. **`llm_only` (Uji Ablasi):** Agen LLM dengan *Constraint-Violation Feedback Loop* penuh selama $N_{\text{sim}}$ iterasi tanpa tahap GP-BO.
-4. **`cf_llm_bo` (Metode Usulan):**
-   - Iterasi $1 \dots N_{\text{LLM}}$ ($N_{\text{LLM}}=20$): Agen LLM mengusulkan kandidat menggunakan konteks *Top-5 Valid History* + *Last-5 Constraint Violation Logs*.
-   - Iterasi $N_{\text{LLM}}+1 \dots N_{\text{sim}}$ ($N_{\text{BO}}=40$): GP-BO + `RandomForestClassifier` ($P(v=1 \mid x)$) memilih kandidat memaksimalkan $\text{CEI}(x) = \text{EI}(x) \times P(v=1 \mid x)$ dari *pool* 2.000 kandidat konsisten-faktor.
+## 7. Kontrak data
+DesignConfig: tidak berubah dari v1.
+EvalResult: valid, error_reason (tag dipisah "|"), energy_uJ, latency_cycles, area_mm2, edp, violation_severity, **diagnostics: list[dict]**, **backend: str**.
 
-### 4.3 Mode Eksekusi CLI (`runner.py`)
-- **Mode Sanity Check (`--sanity-check`):** 4 metode $\times$ 1 workload (`resnet50_conv2d`) $\times$ 1 seed (`42`) $\times$ $N_{\text{sim}}=10$ ($N_{\text{LLM}}=4$) $\rightarrow$ output `results/sanity_check_log.csv`.
-- **Mode Full Benchmark (`--full-benchmark`):** 4 metode $\times$ 2 workloads $\times$ 3 seeds (`42, 123, 2026`) $\times$ $N_{\text{sim}}=60$ ($N_{\text{LLM}}=20$) = 24 run (1.440 evaluasi) $\rightarrow$ output `results/master_benchmark_log.csv`.
+Diagnostic:
+```json
+{"code":"L1_RF_OVERFLOW","level":"L1_RF","tensor":"C",
+ "required":640,"capacity":256,"unit":"B","excess_ratio":1.5,
+ "breakdown":{"A":64,"B":64,"C":512}}
+```
+tensor = penyumbang terbesar (null untuk PE dan AREA). excess_ratio = required/capacity − 1. violation_severity = jumlah excess_ratio.
 
----
+DesignSpace: sample(rng), candidates(n,seed), contains(cfg), encode(cfgs) → (n,16), describe() → dict domain.
+Encoder: 6 fitur log2(T)/log2(D) (0 bila D=1), 6 one-hot loop_order, 4 fitur log2 min-max (PX, PY, B_L1, B_L2).
 
-## 5. Metrik Evaluasi & Output Deliverables
+## 8. Metode (5)
+| id | Isi |
+|---|---|
+| random | acak, factor-consistent |
+| vanilla_gp_bo | 10 acak + 50 GP-EI |
+| llm_only | 60 evaluasi LLM dengan diagnosis |
+| llm_bo_nofb | 20 LLM **tanpa diagnosis** + 40 constrained GP-BO |
+| cf_llm_bo | 20 LLM dengan diagnosis + 40 constrained GP-BO |
 
-1. **Valid Mapping Ratio (%):** $\frac{\sum_{t=1}^{N_{\text{sim}}} v(x_t)}{N_{\text{sim}}} \times 100\%$ (mengukur efektivitas *Constraint-Violation Feedback Loop*).
-2. **Best EDP ($\mu\text{J} \cdot \text{cycles}$) & Kurva Konvergensi:** $\min_{t \le k, x_t \in \Omega} \text{EDP}(x_t)$ terhadap anggaran simulasi $k \in [1, 60]$ (rata-rata $\pm$ standar deviasi lintas 3 seed).
-3. **Dekomposisi PPA Terpisah:** Melaporkan Energi ($E$ dalam $\mu\text{J}$), Latensi ($L$ dalam *cycles*), dan Area ($A$ dalam $\text{mm}^2$) pada konfigurasi terbaik tiap metode.
-4. **Studi Kasus Log Perbaikan LLM:** Bukti kualitatif transisi konfigurasi sebelum dan sesudah menerima pesan error `L1_RF_OVERFLOW` / `L2_SRAM_OVERFLOW`.
+Tanpa duplikat dalam satu run. Setiap evaluasi (valid atau tidak) memakai 1 anggaran.
+
+### 8.1 Protokol LLM
+- Provider gemini, model awal `gemini-3.5-flash`, temperature 0,7. Cek halaman deprecation sebelum pilot; setelah pilot model **dikunci**.
+- Prompt berisi: dimensi, semua rumus §5, domain §4, tujuan EDP, top-5 valid, 5 kandidat invalid terakhir, daftar config yang sudah dicoba, skema JSON.
+- cf_llm_bo / llm_only: kandidat invalid disertai diagnostics.
+- llm_bo_nofb: kandidat invalid hanya ditandai "invalid". **Ini satu-satunya perbedaan.**
+- Mode REPAIR bila evaluasi t−1 invalid (parent_iter = t−1, minta perbaiki config itu); selain itu EXPLORE.
+- API/jaringan gagal: retry 3× lalu **hentikan run** (bisa dilanjutkan). Dilarang fallback diam-diam.
+- JSON rusak, di luar domain, atau duplikat: retry 3× dengan pesan kesalahan, lalu sampel acak bertanda `fallback_random`. Run dengan fallback > 5% diulang.
+- Semua prompt, respons, token, retry disimpan di `results/llm_logs/*.jsonl`.
+- `heuristic_sim` hanya untuk tes; hasilnya dilarang masuk paper.
+- API key hanya dari environment variable.
+
+### 8.2 GP-BO
+- GP Matern 2,5 + WhiteKernel, normalize_y=True. Pool 2.000 unseen. EI dengan ξ=0,01.
+- Target valid: log10(EDP). Invalid: y_worst + 1,5·(0,1 + log10(1 + severity)), y_worst = log10 EDP valid terburuk.
+- Belum ada titik valid: pilih acak (jangan pakai angka 8,0).
+- cf_llm_bo dan llm_bo_nofb: akuisisi EI × P(valid), RandomForest (100 pohon, min_samples_leaf=2, balanced). Satu kelas saja: P=1 untuk semua.
+- vanilla_gp_bo: EI saja, target sama.
+
+## 9. Eksperimen
+- Seeds: 42, 123, 2026, 7, 11, 101, 202, 303, 404, 505
+- Full: 5 metode × 2 workload × 10 seed = **100 run × 60 = 6.000 evaluasi**
+- Pilot: 5 metode × 2 workload × seed 42, 123 = 20 run
+- Sanity: 5 metode × ResNet × seed 42 × 15 evaluasi (3 LLM/init untuk metode dua tahap dan vanilla 5 init)
+- Perkiraan panggilan LLM full: ±2.000 (di luar retry). Cek biaya dan rate limit setelah pilot.
+
+## 10. Log CSV
+Kolom 1–11 tetap: method, workload, seed, iter, x_config, valid_flag, error_reason, energy_uJ, latency_cycles, area_mm2, edp
+Tambahan berurutan: backend, stage, candidate_source, is_repair, parent_iter, violation_severity, diagnostics_json, surrogate_trained, predicted_log_edp, predicted_p_valid, llm_model, prompt_tokens, completion_tokens, llm_retries
+candidate_source: random | llm | gp | fallback_random. stage: init | llm | bo | random.
+
+## 11. Metrik dan statistik
+- VMR (%) = valid/60
+- Best valid EDP (median, IQR)
+- Repair rate = repair yang valid / seluruh repair attempt
+- Iterasi sampai valid pertama
+- Kurva best-so-far log10(EDP), **terpisah per workload**
+- Gap ke referensi = best / EDP optimum referensi (hanya analytical_v2, dari pencarian menyeluruh)
+- Wilcoxon signed-rank berpasangan per seed, per workload, koreksi Holm; bandingkan cf_llm_bo dengan 4 metode lain (llm_bo_nofb adalah uji utama RQ1)
+
+## 12. Kepemilikan file
+| Orang 1 (A) | Orang 2 (B + C) |
+|---|---|
+| configs/, src/design_space.py, src/timeloop_wrapper.py, src/analysis.py, scripts/reference_optimum.py, tests/test_design_space.py, tests/test_evaluator.py, tests/test_analysis.py | src/llm_agent.py, src/optimizers.py, runner.py, tests/test_llm_agent.py, tests/test_optimizers.py, requirements.txt |
+Branch: `feat/evaluator` dan `feat/agent-experiment`. Jangan edit file milik orang lain; ajukan lewat issue/PR.
+
+## 13. Jadwal
+Hari 1 kontrak data (bersama) · Hari 2–4 implementasi · Hari 3 gerbang Timeloop · Hari 5 integrasi · Hari 6 pilot + review · Hari 7+ full benchmark.
+Gerbang pilot: tes lulus, 0 fallback diam-diam, log lengkap, tidak ada kendala yang mustahil terpicu. EDP cf_llm_bo yang kalah **bukan** alasan mengubah evaluator.
+
+## 14. Sinkronisasi naskah dan riwayat
+Yang harus diubah di Bab 1–3: rasio 20/40; 11 parameter; kode error §5; rumus kendala, A_max, λ; 5 metode; 10 seed; 6.000 evaluasi; backend sesuai hasil gerbang; diagnosis berasal dari pemeriksa kendala (bukan "diekstrak dari log Timeloop", kecuali benar-benar diimplementasikan); rumus penalti §8.2; hapus "Multi-Objective", "Fast-Track", dan klaim "konvergensi terjamin".
+
+| Versi | Tanggal | Perubahan |
+|---|---|---|
+| 2.0 | 2026-12-13 | Workload ResNet, analytical_v2, diagnosis terstruktur, ablasi tanpa feedback, protokol LLM, 10 seed |
