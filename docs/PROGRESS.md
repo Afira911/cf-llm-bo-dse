@@ -31,3 +31,19 @@ Untuk Orang 2 (file miliknya, tidak diubah):
 - optimizers.py: baseline penalti 8.0 bertentangan dengan PRD §8.2.
 - llm_agent.py: masih fallback diam-diam dan default `gemini-2.0-flash` (PRD §8.1).
 - DesignSpace kini punya `describe()`; `encode()` menghasilkan 16 fitur.
+
+## 2026-12-13 (malam) — Orang 1 — PRD v2.0
+Selesai:
+- Kontrak data digabung ke `main` (fast-forward `1fbd72a..1d9461e`: .gitignore/pycache + `diagnostics`, `backend`).
+- Disetujui Orang 1: (a) excess_ratio 1,0 per dimensi untuk FACTOR_DIVISIBILITY_ERROR; (b) retry vs evaluator mengikuti §8.1; (c) Holm per (workload, metrik).
+- Penerapan (b), tanpa mengubah PRD: config tak habis-bagi dari LLM = di luar domain, retry 3× lalu `fallback_random` (tugas Orang 2). Pemeriksaan di evaluator tetap ada sebagai pengaman, sehingga kode itu wajar tidak muncul di log benchmark.
+Bukti (perintah + ringkasan output):
+- `pytest -q` pada commit 1d9461e: 16 lulus. `git push origin 1d9461e:refs/heads/main`: berhasil.
+- `docker pull timeloopaccelergy/accelergy-timeloop-infrastructure:latest`: ditolak lagi (HTTP 403, registry-1.docker.io).
+Belum selesai / masalah:
+- Gerbang Timeloop tetap BELUM DIUJI; harus dijalankan di mesin lain sebelum 15 Desember.
+- `main` hanya berisi kontrak: `diagnostics` masih kosong sampai `feat/evaluator` digabung.
+Langkah berikutnya: jalankan `docs/timeloop_mapping.md` di mesin dengan Docker.
+Perlu keputusan bersama:
+- Persetujuan Orang 2 untuk (a)–(c) belum tercatat.
+- §13 "tidak ada kendala yang mustahil terpicu": sepakati artinya (kalimatnya bisa dibaca dua arah).
