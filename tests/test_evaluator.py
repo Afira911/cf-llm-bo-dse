@@ -50,3 +50,10 @@ def test_area_budget_diagnostic_is_enforced():
     cfg = DesignConfig(1, 1, 1, 1, 1, 1, "MNK", 128, 64, 64, 1024)
     result = ev.evaluate(cfg)
     assert "AREA_BUDGET_EXCEEDED" in result.error_reason
+
+
+def test_eval_result_contract_has_diagnostics_and_backend():
+    cfg = DesignConfig(1, 1, 1, 1, 1, 1, "MNK", 8, 8, 2048, 1024)
+    result = evaluator().evaluate(cfg)
+    assert result.diagnostics == []
+    assert result.backend

@@ -5,7 +5,7 @@ import math
 import re
 import shutil
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +26,8 @@ class EvalResult:
     area_mm2: float
     edp: float | None
     violation_severity: float
+    diagnostics: list[dict[str, Any]] = field(default_factory=list)
+    backend: str = ""
 
 
 class TimeloopEvaluator:
@@ -121,13 +123,14 @@ class TimeloopEvaluator:
             severity += 1.0
         if reasons:
             return EvalResult(False, "|".join(reasons), None, None, max(area, 1e-12), None,
-                              max(severity, 1e-9))
+                              max(severity, 1e-9), backend=self.backend)
         if self.backend == "timeloop":
             return self._evaluate_timeloop(config, area)
         energy, latency = self._analytical_metrics(config, l1, l2, area)
         if not all(math.isfinite(v) and v > 0 for v in (energy, latency, area)):
             raise ArithmeticError("Model analitik menghasilkan metrik non-finite/non-positive")
-        return EvalResult(True, "", energy, latency, area, energy*latency, 0.0)
+        return EvalResult(True, "", energy, latency, area, energy*latency, 0.0,
+                          backend=self.backend)
 
     def _evaluate_timeloop(self, config: DesignConfig, area: float) -> EvalResult:
         if shutil.which(self.timeloop_command) is None:
