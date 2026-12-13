@@ -1,6 +1,7 @@
 """Discrete, factor-consistent design-space definitions."""
 from __future__ import annotations
 
+import math
 from dataclasses import asdict, dataclass
 from itertools import product
 from typing import Iterable, Mapping
@@ -123,14 +124,40 @@ class DesignSpace:
             and config.B_L2_kb in self.l2_capacities
         )
 
+    def describe(self) -> dict[str, object]:
+        """Deskripsi domain (PRD §4) yang bisa diserialisasi ke JSON."""
+        return {
+            "dimensions": {"M": self.M, "N": self.N, "K": self.K},
+            "tiling_rules": [f"TM1*TM2 membagi {self.M}", f"TN1*TN2 membagi {self.N}",
+                             f"TK1*TK2 membagi {self.K}"],
+            "loop_order": list(LOOP_ORDERS),
+            "pe_mesh": [list(mesh) for mesh in self.pe_meshes],
+            "B_L1_bytes": list(self.l1_capacities),
+            "B_L2_kb": list(self.l2_capacities),
+        }
+
     def encode(self, configs: Iterable[DesignConfig]) -> np.ndarray:
-        """Encode 11 parameters to [0,1] features using workload-aware scales."""
+        """Encoder 16 fitur di [0,1] (PRD §7).
+
+        6 log2(T)/log2(D), 6 one-hot loop_order, 4 log2 min-max (PX, PY, B_L1, B_L2).
+        """
+        def ratio(value: int, dimension: int) -> float:
+            return math.log2(value) / math.log2(dimension) if dimension > 1 else 0.0
+
+        def min_max(value: int, domain: Iterable[int]) -> float:
+            values = tuple(domain)
+            low, high = math.log2(min(values)), math.log2(max(values))
+            return (math.log2(value) - low) / (high - low) if high > low else 0.0
+
+        px_domain = [mesh[0] for mesh in self.pe_meshes]
+        py_domain = [mesh[1] for mesh in self.pe_meshes]
         rows = []
-        maxima = np.array([self.M, self.N, self.K, self.M, self.N, self.K,
-                           5, 64, 32, 2048, 1024], dtype=float)
         for cfg in configs:
-            loop = LOOP_ORDERS.index(cfg.loop_order) if cfg.loop_order in LOOP_ORDERS else 0
-            values = np.array([cfg.TM1, cfg.TN1, cfg.TK1, cfg.TM2, cfg.TN2, cfg.TK2,
-                               loop + 1, cfg.PX, cfg.PY, cfg.B_L1_bytes, cfg.B_L2_kb], dtype=float)
-            rows.append(np.clip(values / maxima, 0.0, 1.0))
-        return np.vstack(rows) if rows else np.empty((0, 11), dtype=float)
+            tiles = [ratio(cfg.TM1, self.M), ratio(cfg.TN1, self.N), ratio(cfg.TK1, self.K),
+                     ratio(cfg.TM2, self.M), ratio(cfg.TN2, self.N), ratio(cfg.TK2, self.K)]
+            one_hot = [float(cfg.loop_order == order) for order in LOOP_ORDERS]
+            hardware = [min_max(cfg.PX, px_domain), min_max(cfg.PY, py_domain),
+                        min_max(cfg.B_L1_bytes, self.l1_capacities),
+                        min_max(cfg.B_L2_kb, self.l2_capacities)]
+            rows.append(np.clip(tiles + one_hot + hardware, 0.0, 1.0))
+        return np.vstack(rows) if rows else np.empty((0, 16), dtype=float)

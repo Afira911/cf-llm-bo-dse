@@ -1,12 +1,17 @@
 architecture:
   name: systolic_array_32nm
   technology_nm: 32
+  # Kendala (PRD §5)
   pe_limit: 1024
   area_budget_mm2: 5.0
   precision_bytes:
     inputs: 1
     weights: 1
     outputs: 4
+  # Konvensi severity untuk FACTOR_DIVISIBILITY_ERROR, per dimensi yang gagal.
+  # PRD §7 tidak mendefinisikannya (required/capacity - 1 tidak bermakna di sini).
+  divisibility_excess_ratio: 1.0
+  # Domain (PRD §4)
   supported_pe_meshes:
     - [8, 8]
     - [16, 8]
@@ -16,18 +21,19 @@ architecture:
     - [64, 32]
   l1_rf_capacity_bytes: [64, 128, 256, 512, 1024, 2048]
   l2_sram_capacity_kb: [32, 64, 128, 256, 512, 1024]
-  analytical_model:
-    # Transparent calibrated-style coefficients for deterministic local fallback.
-    # These are model assumptions, not measured silicon/Timeloop data.
+  # Koefisien di bawah adalah ASUMSI MODEL, bukan data silikon atau Timeloop.
+  area_model:            # PRD §5
     pe_area_mm2: 0.0008
-    l1_area_mm2_per_kb_per_pe: 0.0000008
-    l2_area_mm2_per_kb: 0.00008
+    l1_area_mm2_per_kb_per_pe: 0.004
+    l2_area_mm2_per_kb: 0.002
+    area_overhead: 1.15
+  analytical_v2:         # PRD §6.2
     dram_energy_pj_per_byte: 80.0
     sram_energy_pj_per_byte: 8.0
-    rf_energy_pj_per_byte: 1.0
+    sram_energy_ref_kb: 256.0
+    rf_energy_coeff: 0.15
+    rf_energy_ref_bytes: 512.0
+    rf_accesses_per_mac: 10.0
     mac_energy_pj: 0.8
-    dram_latency_cycles: 120.0
-    sram_latency_cycles: 12.0
-    rf_latency_cycles: 1.0
-    clock_frequency_hz: 1.0e9
-    area_safety_overhead: 1.15
+    sram_bandwidth_bytes_per_cycle: 128.0
+    dram_bandwidth_bytes_per_cycle: 16.0
