@@ -1,0 +1,49 @@
+{
+  "backend": "analytical_v2",
+  "method": "exhaustive",
+  "arch_sha256": "2dbd4487a7b266b0dda5d18fdf424bb6dc383951182562139f1f0dab58ac7df4",
+  "workloads": {
+    "bert_matmul": {
+      "edp": 3283535116.248453,
+      "energy_uJ": 2783.487206563698,
+      "latency_cycles": 1179648.0,
+      "area_mm2": 3.5916799999999998,
+      "config": {
+        "TM1": 4,
+        "TN1": 3,
+        "TK1": 1,
+        "TM2": 128,
+        "TN2": 32,
+        "TK2": 768,
+        "loop_order": "MNK",
+        "PX": 32,
+        "PY": 32,
+        "B_L1_bytes": 64,
+        "B_L2_kb": 1024
+      },
+      "total_points": 1905314400,
+      "valid_points": 297762456
+    },
+    "resnet50_conv2d": {
+      "edp": 38308221.67375254,
+      "energy_uJ": 296.90772006566635,
+      "latency_cycles": 129024.0,
+      "area_mm2": 1.8252799999999998,
+      "config": {
+        "TM1": 2,
+        "TN1": 4,
+        "TK1": 1,
+        "TM2": 28,
+        "TN2": 32,
+        "TK2": 1152,
+        "loop_order": "MNK",
+        "PX": 32,
+        "PY": 32,
+        "B_L1_bytes": 64,
+        "B_L2_kb": 256
+      },
+      "total_points": 906992640,
+      "valid_points": 228880344
+    }
+  }
+}

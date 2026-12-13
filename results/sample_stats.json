@@ -1,0 +1,38 @@
+{
+  "bert_matmul": {
+    "samples": 20000,
+    "seed": 42,
+    "valid": 3176,
+    "valid_ratio_pct": 15.88,
+    "code_frequency_pct": {
+      "L1_RF_OVERFLOW": 65.93,
+      "L2_SRAM_OVERFLOW": 48.085,
+      "PE_ARRAY_EXCEEDED": 16.565,
+      "AREA_BUDGET_EXCEEDED": 18.86,
+      "FACTOR_DIVISIBILITY_ERROR": 0.0
+    },
+    "latency_bound_pct_of_valid": {
+      "compute": 66.59319899244332,
+      "SRAM": 10.610831234256928,
+      "DRAM": 22.79596977329975
+    }
+  },
+  "resnet50_conv2d": {
+    "samples": 20000,
+    "seed": 42,
+    "valid": 5139,
+    "valid_ratio_pct": 25.695,
+    "code_frequency_pct": {
+      "L1_RF_OVERFLOW": 56.48,
+      "L2_SRAM_OVERFLOW": 23.11,
+      "PE_ARRAY_EXCEEDED": 16.565,
+      "AREA_BUDGET_EXCEEDED": 18.86,
+      "FACTOR_DIVISIBILITY_ERROR": 0.0
+    },
+    "latency_bound_pct_of_valid": {
+      "compute": 74.29460984627359,
+      "SRAM": 7.880910683012259,
+      "DRAM": 17.824479470714145
+    }
+  }
+}
