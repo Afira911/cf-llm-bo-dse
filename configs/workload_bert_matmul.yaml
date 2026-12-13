@@ -1,0 +1,9 @@
+workload:
+  id: bert_matmul
+  name: BERT-Base FFN MatMul
+  layer: FFN Linear Projection
+  operation: GEMM
+  M: 512
+  N: 3072
+  K: 768
+  description: "BERT-Base Transformer feed-forward linear projection"

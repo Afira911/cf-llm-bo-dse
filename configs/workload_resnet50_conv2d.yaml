@@ -1,0 +1,9 @@
+workload:
+  id: resnet50_conv2d
+  name: ResNet-50 conv3_x Conv2D
+  layer: conv3_x
+  operation: GEMM
+  M: 3136
+  N: 128
+  K: 1152
+  description: "ResNet-50 conv3_x, 56x56, Cin=128, Cout=128, kernel=3x3"
